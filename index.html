@@ -601,24 +601,42 @@
   /* ================================================================
      CV-GROUNDED CHAT — "Ask about Noa"
 
-     BACKEND NOT WIRED YET.
-     This calls a same-origin placeholder, POST /api/chat, which does not
-     exist yet. That's deliberate — see the answer Noa gave when this
-     was scoped: build the frontend now, wire a real backend later, and
-     never let the real Anthropic key anywhere near this static file
-     (a key embedded in client-side JS is trivially stolen by anyone who
-     opens dev tools on a public page).
+     Calls the Anthropic API directly from the browser, by Noa's explicit
+     choice (option 3 from the original build discussion: hardcode the key
+     rather than stand up a backend). Two things worth knowing before this
+     goes anywhere public:
 
-     WHEN YOU BUILD THE BACKEND, /api/chat should:
-       1. Accept POST { message: string, history: {role, content}[] }
-       2. Server-side only, call https://api.anthropic.com/v1/messages
-          with your ANTHROPIC_API_KEY read from an environment variable
-          — never sent to or readable by the browser.
-       3. Use this system prompt (CV_SYSTEM_PROMPT below) plus `history`
-          plus the new `message` as the final user turn.
-       4. Model: "claude-sonnet-4-6" (confirmed).
-       5. Return JSON { reply: string } and this frontend renders it.
+     1. SECURITY: the key below is visible to anyone who views source on
+        this page. There is no way to hide a secret in client-side code —
+        if this key is your real one, treat it as public. Use a key scoped
+        to a low-spend workspace, and rotate it if this page's traffic
+        looks wrong.
+
+     2. IT MAY NOT WORK AT ALL, independent of (1): a live test against
+        https://api.anthropic.com/v1/messages from a real Chromium browser
+        (not curl — curl doesn't enforce CORS) got this back:
+
+          "Access to fetch at 'https://api.anthropic.com/v1/messages' from
+          origin '...' has been blocked by CORS policy: Response to
+          preflight request doesn't pass access control check: No
+          'Access-Control-Allow-Origin' header is present on the requested
+          resource."
+
+        The Anthropic API's preflight response does not include an
+        Access-Control-Allow-Origin header for this origin, which means
+        standard browsers block the request before it ever reaches
+        Anthropic — regardless of whether the API key is valid. This is
+        not a config mistake in this file; it reflects how the API
+        responds to a cross-origin browser request today. If you see a
+        CORS error in the console after adding your real key, that
+        confirms it — the fix at that point is a small server-side proxy
+        (a few lines, same shape as the old /api/chat placeholder this
+        replaced), since server-to-server calls aren't subject to browser
+        CORS at all.
      ================================================================ */
+
+  // REPLACE WITH YOUR API KEY
+  const ANTHROPIC_API_KEY = "YOUR_API_KEY_HERE";
 
   const CV_SYSTEM_PROMPT = `
 You are Noa Harel's personal AI agent, built into her portfolio site.
@@ -820,22 +838,38 @@ GENERAL WRITING RULES:
     var thinking = addLine('NOA', '', 'a');
     thinking.p.innerHTML = '<span class="thinking">&middot;&middot;&middot;</span>';
 
-    fetch('/api/chat', {
+    fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: q, history: history })
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 400,
+        system: CV_SYSTEM_PROMPT.trim(),
+        messages: history
+      })
     })
     .then(function(res){
-      if(!res.ok) throw new Error('not wired up');
+      if(!res.ok){
+        return res.json().catch(function(){ return {}; }).then(function(err){
+          throw new Error((err.error && err.error.message) || ('HTTP ' + res.status));
+        });
+      }
       return res.json();
     })
     .then(function(data){
-      thinking.p.textContent = data.reply;
-      history.push({ role: 'assistant', content: data.reply });
+      var reply = data.content && data.content[0] && data.content[0].text;
+      if(!reply) throw new Error('empty response');
+      thinking.p.textContent = reply;
+      history.push({ role: 'assistant', content: reply });
     })
-    .catch(function(){
+    .catch(function(err){
       thinking.line.className = 'line note';
       thinking.p.textContent = 'This part isn’t wired up yet — Noa’s still building the backend. She did build everything else on this page herself, though.';
+      console.error('Anthropic API call failed:', err);
     })
     .finally(function(){
       input.disabled = false;
