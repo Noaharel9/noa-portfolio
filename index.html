@@ -456,6 +456,77 @@
   }
   .modal .status{ margin-bottom: 0; }
 
+  /* --- competitive intel tool (inside the "teach" modal) --- */
+
+  .teach-tool{ display: none; margin-top: 4px; }
+  .teach-tool.is-active{ display: block; }
+
+  #teachForm{
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  #teachUrl{
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 17px;
+    padding: 4px 0;
+  }
+  #teachUrl::placeholder{ color: var(--ink-faint); font-family: var(--serif); font-style: italic; }
+
+  #teachForm button{
+    background: none;
+    border: 1px solid var(--line-strong);
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    padding: 7px 12px;
+    white-space: nowrap;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+  #teachForm button:hover{ border-color: var(--accent); }
+  #teachForm button:disabled{ opacity: 0.4; cursor: default; }
+
+  .teach-status{
+    font-size: 13px;
+    font-style: italic;
+    color: var(--ink-faint);
+    margin: 0 0 14px;
+  }
+
+  .teach-output h4{
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 18px 0 6px;
+    font-weight: 600;
+  }
+  .teach-output h4:first-child{ margin-top: 0; }
+  .teach-output p{
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--ink-dim);
+    margin: 0;
+  }
+  .teach-output .teach-note{
+    font-size: 12.5px;
+    font-style: italic;
+    color: var(--ink-faint);
+    margin-top: 16px;
+  }
+
   @media (max-width: 780px){
     .grid{ grid-template-columns: 1fr; }
     .card:nth-child(odd){ border-right: none; padding-left: 0; }
@@ -575,6 +646,16 @@
     <h3 id="modalTitle"></h3>
     <p id="modalBody"></p>
     <span class="status" id="modalStatus"></span>
+
+    <!-- URL-based competitive intel tool — shown only for the "teach" modal -->
+    <div class="teach-tool" id="teachTool">
+      <form id="teachForm" autocomplete="off">
+        <input id="teachUrl" type="text" inputmode="url" placeholder="Paste any competitor URL — e.g. https://crowdstrike.com">
+        <button type="submit">Analyze site</button>
+      </form>
+      <p class="teach-status" id="teachStatus"></p>
+      <div class="teach-output" id="teachOutput"></div>
+    </div>
   </div>
 </div>
 
@@ -892,7 +973,7 @@ GENERAL WRITING RULES:
     teach: {
       index: '02',
       title: 'Teach Me a Competitor',
-      body: 'Live tool: name a company and ask one strategic positioning question — it researches live on the web and answers that question only, in the voice of a senior PMM briefing a CEO. Link out to the live app goes here once deployed.',
+      body: 'Paste a competitor’s URL. This reads their homepage, /about, and /pricing pages live and returns a four-part PMM read — positioning, ICP, gaps, and the one thing to know before you compete with them.',
       status: 'Live', state: 'live'
     },
     radar: {
@@ -914,6 +995,7 @@ GENERAL WRITING RULES:
   var modalTitle = document.getElementById('modalTitle');
   var modalBody = document.getElementById('modalBody');
   var modalStatus = document.getElementById('modalStatus');
+  var teachTool = document.getElementById('teachTool');
 
   function openModal(key){
     var m = MODALS[key];
@@ -923,6 +1005,7 @@ GENERAL WRITING RULES:
     modalBody.textContent = m.body;
     modalStatus.textContent = m.status;
     modalStatus.setAttribute('data-state', m.state);
+    teachTool.classList.toggle('is-active', key === 'teach');
     overlay.classList.add('is-open');
   }
   function closeModal(){ overlay.classList.remove('is-open'); }
@@ -942,6 +1025,175 @@ GENERAL WRITING RULES:
   document.getElementById('modalClose').addEventListener('click', closeModal);
   overlay.addEventListener('click', function(e){ if(e.target === overlay) closeModal(); });
   window.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeModal(); });
+
+  /* ================================================================
+     "TEACH ME A COMPETITOR" — URL-based competitive intel
+
+     Fetches a competitor's homepage, /about, and /pricing through a
+     public CORS proxy (allorigins.win — required because browsers can't
+     fetch arbitrary third-party sites directly), strips each page down
+     to readable text, and sends the combined text to the Anthropic API
+     for a 4-part PMM read. Reuses ANTHROPIC_API_KEY from the chat widget
+     above — same hardcoded-key tradeoff applies here, see that comment
+     block for the security caveat and the CORS caveat. This tool makes
+     TWO cross-origin calls per analysis (the proxy, then Anthropic), so
+     it fails in two independent ways — handled separately below so a
+     failure on one leg still degrades gracefully.
+     ================================================================ */
+
+  var MAX_PAGE_CHARS = 6000;
+
+  function extractText(html){
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script, style, noscript').forEach(function(el){ el.remove(); });
+    var text = (doc.body ? doc.body.textContent : doc.documentElement.textContent) || '';
+    return text.replace(/\s+/g, ' ').trim();
+  }
+
+  function escapeHtml(s){
+    var div = document.createElement('div');
+    div.textContent = s;
+    return div.innerHTML;
+  }
+
+  function fetchPage(url, label){
+    var proxied = 'https://api.allorigins.win/get?url=' + encodeURIComponent(url);
+    return fetch(proxied)
+      .then(function(res){
+        if(!res.ok) throw new Error('proxy HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(data){
+        var code = data.status && data.status.http_code;
+        if(code && (code < 200 || code >= 300)) throw new Error('site returned HTTP ' + code);
+        var html = data.contents || '';
+        if(!html.trim()) throw new Error('empty page');
+        var text = extractText(html);
+        if(!text) throw new Error('no readable text on page');
+        return { ok: true, label: label, text: text.slice(0, MAX_PAGE_CHARS) };
+      })
+      .catch(function(err){
+        return { ok: false, label: label, reason: err.message };
+      });
+  }
+
+  function parseAnalysis(text){
+    var cleaned = text.trim();
+    var fenceMatch = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+    if(fenceMatch) cleaned = fenceMatch[1];
+    return JSON.parse(cleaned);
+  }
+
+  function renderAnalysis(parsed, failed){
+    var sections = [
+      { key: 'positioning', label: 'Positioning' },
+      { key: 'icp', label: 'ICP' },
+      { key: 'gaps', label: 'Gaps' },
+      { key: 'flag', label: 'PMM Flag' }
+    ];
+    var html = '';
+    sections.forEach(function(s){
+      var val = parsed[s.key];
+      if(!val) return;
+      html += '<h4>' + s.label + '</h4><p>' + escapeHtml(val) + '</p>';
+    });
+    if(failed.length){
+      html += '<p class="teach-note">Couldn’t read: ' +
+        failed.map(function(f){ return f.label; }).join(', ') +
+        ' — analysis is based on the remaining pages.</p>';
+    }
+    teachOutput.innerHTML = html;
+  }
+
+  var teachForm = document.getElementById('teachForm');
+  var teachUrl = document.getElementById('teachUrl');
+  var teachStatus = document.getElementById('teachStatus');
+  var teachOutput = document.getElementById('teachOutput');
+
+  teachForm.addEventListener('submit', function(e){
+    e.preventDefault();
+    var raw = teachUrl.value.trim();
+    if(!raw) return;
+
+    var root;
+    try {
+      var withScheme = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+      root = new URL(withScheme).origin;
+    } catch(err){
+      teachStatus.textContent = 'That doesn’t look like a valid URL — try something like crowdstrike.com.';
+      return;
+    }
+
+    teachForm.querySelector('button').disabled = true;
+    teachUrl.disabled = true;
+    teachOutput.innerHTML = '';
+    teachStatus.textContent = 'Reading their site…';
+
+    var targets = [
+      { url: root, label: 'Homepage' },
+      { url: root + '/about', label: 'About page' },
+      { url: root + '/pricing', label: 'Pricing page' }
+    ];
+
+    Promise.all(targets.map(function(t){ return fetchPage(t.url, t.label); }))
+      .then(function(results){
+        var ok = results.filter(function(r){ return r.ok; });
+        var failed = results.filter(function(r){ return !r.ok; });
+
+        if(ok.length === 0){
+          teachStatus.textContent = 'Couldn’t read that site — it may block external requests. Try a different URL.';
+          return;
+        }
+
+        teachStatus.textContent = 'Analyzing…';
+
+        var combined = ok.map(function(r){ return '--- ' + r.label + ' ---\n' + r.text; }).join('\n\n');
+        var prompt = 'You are a senior PMM analyst. You have just read the following pages from a competitor\'s website: ' + combined + '\n\n' +
+          'Based only on what you can read from these pages — do not use prior knowledge — return a JSON object with these four keys:\n\n' +
+          'positioning: Their main positioning claim as it appears on the site. What problem do they say they solve, and how do they frame it? (2-3 sentences)\n\n' +
+          'icp: Who they are clearly targeting based on language, use cases, and any pricing or customer references visible on the site. (2-3 sentences)\n\n' +
+          'gaps: 2-3 specific weaknesses, contradictions, or missing elements a competing PMM would exploit. Be specific to what you actually read — not generic.\n\n' +
+          'flag: The single most important thing a PMM at a competitor should know right now based on this site. One sharp sentence.\n\n' +
+          'Return only the JSON object. No markdown, no explanation, no preamble.';
+
+        return fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': ANTHROPIC_API_KEY,
+            'anthropic-version': '2023-06-01'
+          },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-6',
+            max_tokens: 700,
+            messages: [{ role: 'user', content: prompt }]
+          })
+        })
+        .then(function(res){
+          if(!res.ok){
+            return res.json().catch(function(){ return {}; }).then(function(err){
+              throw new Error((err.error && err.error.message) || ('HTTP ' + res.status));
+            });
+          }
+          return res.json();
+        })
+        .then(function(data){
+          var replyText = data.content && data.content[0] && data.content[0].text;
+          if(!replyText) throw new Error('empty response');
+          var parsed = parseAnalysis(replyText);
+          renderAnalysis(parsed, failed);
+          teachStatus.textContent = '';
+        });
+      })
+      .catch(function(err){
+        teachStatus.textContent = 'Couldn’t finish that analysis — the site was read, but something went wrong contacting Claude. Check the console for details.';
+        console.error('Competitor analysis failed:', err);
+      })
+      .finally(function(){
+        teachForm.querySelector('button').disabled = false;
+        teachUrl.disabled = false;
+      });
+  });
 
 })();
 </script>
