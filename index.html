@@ -1,0 +1,768 @@
+<!--
+  DELIBERATE DESIGN RISK — read this before you touch the chat widget.
+
+  The brief asked for a chat widget that "feels designed, not like an
+  embedded chatbot." The safe way to satisfy that line is to reskin a
+  chat bubble — round it less, change the colors, call it a day. That's
+  still a chat bubble wearing a costume, and anyone who's looked at ten
+  portfolio sites this year will clock it in half a second.
+
+  So there is no bubble. No floating icon, no launcher, no "Hi! How can
+  I help?" There is one line of text set in the display serif — ASK ABOUT
+  NOA — a hairline rule, and a plain text input with no visible box. When
+  you ask something, the exchange renders as an attributed interview
+  transcript inline in the hero (YOU / NOA, like a magazine Q&A), in the
+  same serif as the headline, not in a gray SaaS message bubble. It never
+  gets a rounded corner or a drop shadow. The risk: some visitors won't
+  immediately parse it as "a chat feature" because it doesn't look like
+  every other chat feature. The bet: the ones worth impressing — a VP of
+  Marketing who's tired of generic AI tools — will parse it as a point of
+  view instead, which is the entire message of Floor 1.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noa Harel — Product Marketing, Brand Strategy, AI-Native</title>
+<meta name="description" content="Product marketing and positioning strategist for B2B security and AI companies. Six years turning competitive complexity into a sharp story.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,340;0,9..144,460;0,9..144,600;1,9..144,340;1,9..144,460&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+  :root{
+    --bg-1: #15130f;
+    --bg-2: #1a1712;
+    --ink: #f4eee2;
+    --ink-dim: #a89a86;
+    --ink-faint: #6f6455;
+    --accent: #b5432f;
+    --accent-soft: rgba(181,67,47,0.16);
+    --line: rgba(244,238,226,0.14);
+    --line-strong: rgba(244,238,226,0.28);
+    --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html{ scroll-behavior: smooth; }
+
+  body{
+    margin: 0;
+    background: var(--bg-1);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* subtle paper grain so the dark field never reads as a flat SaaS gradient */
+  .grain{
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  }
+
+  /* cursor-follow accent dot — only surfaces over interactive elements */
+  .cursor-dot{
+    position: fixed;
+    top: 0; left: 0;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 500;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.25s ease, width 0.25s ease, height 0.25s ease;
+  }
+  .cursor-dot.is-active{ opacity: 0.9; }
+  .cursor-dot.is-big{ width: 34px; height: 34px; opacity: 0.14; }
+
+  a{ color: inherit; }
+
+  .eyebrow{
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    font-weight: 500;
+    margin: 0 0 20px;
+  }
+
+  /* ============================= FLOOR 1 — HERO ============================= */
+
+  .floor-hero{
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 120px 7vw 80px;
+    overflow: hidden;
+  }
+
+  .site-mark{
+    position: fixed;
+    top: 28px; left: 7vw;
+    font-family: var(--serif);
+    font-size: 15px;
+    font-style: italic;
+    color: var(--ink-dim);
+    z-index: 50;
+    letter-spacing: 0.02em;
+  }
+
+  .site-cue{
+    position: fixed;
+    top: 30px; right: 7vw;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--ink-faint);
+    z-index: 50;
+    text-transform: uppercase;
+  }
+
+  .hero-inner{ max-width: 980px; }
+
+  .display-name{
+    font-family: var(--serif);
+    font-optical-sizing: auto;
+    font-variation-settings: 'opsz' 144;
+    font-weight: 340;
+    font-size: clamp(64px, 12.5vw, 168px);
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    margin: 0 0 32px;
+    color: var(--ink);
+  }
+
+  .display-name em{
+    font-style: italic;
+    font-weight: 340;
+    color: var(--accent);
+  }
+
+  .bio{
+    font-size: 18px;
+    line-height: 1.7;
+    color: var(--ink-dim);
+    max-width: 54ch;
+    margin: 0;
+  }
+
+  .bio strong{ color: var(--ink); font-weight: 600; }
+
+  /* --- the interview / chat module --- */
+
+  .interview{
+    margin-top: 72px;
+    max-width: 640px;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
+  }
+
+  .interview-label{
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+    margin: 0 0 14px;
+  }
+
+  #ask-form{
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 10px;
+  }
+
+  #ask-input{
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--ink);
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 20px;
+    padding: 4px 0;
+  }
+
+  #ask-input::placeholder{ color: var(--ink-faint); font-family: var(--serif); font-style: italic; }
+
+  #ask-form button{
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px 2px;
+    transition: transform 0.2s ease;
+  }
+  #ask-form button:hover{ transform: translateX(4px); }
+  #ask-form button:disabled{ opacity: 0.4; cursor: default; transform: none; }
+
+  #interview-thread{ margin-top: 8px; }
+
+  .line{
+    display: grid;
+    grid-template-columns: 68px 1fr;
+    gap: 18px;
+    padding: 16px 0;
+    border-bottom: 1px dashed var(--line);
+    animation: rise 0.4s ease both;
+  }
+  .line:last-child{ border-bottom: none; }
+
+  @keyframes rise{
+    from{ opacity: 0; transform: translateY(6px); }
+    to{ opacity: 1; transform: translateY(0); }
+  }
+
+  .who{
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--ink-faint);
+    padding-top: 4px;
+  }
+
+  .line.q .who{ color: var(--ink-dim); }
+  .line.a .who{ color: var(--accent); }
+
+  .line p{
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  .line.q p{ font-family: var(--sans); color: var(--ink-dim); }
+  .line.a p{ font-family: var(--serif); font-size: 19px; color: var(--ink); }
+
+  .line.note p{
+    font-family: var(--sans);
+    font-style: italic;
+    color: var(--ink-faint);
+    font-size: 14px;
+  }
+
+  .thinking{
+    display: inline-block;
+    letter-spacing: 0.2em;
+  }
+
+  .scroll-cue{
+    position: absolute;
+    bottom: 36px;
+    left: 7vw;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  /* ============================= FLOOR 2 — WORK ============================= */
+
+  .floor-work{
+    position: relative;
+    background: var(--bg-2);
+    padding: 140px 7vw 120px;
+    border-top: 1px solid var(--line);
+  }
+
+  .work-head{ max-width: 900px; margin-bottom: 88px; }
+
+  .work-head h2{
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: clamp(26px, 4vw, 40px);
+    line-height: 1.35;
+    margin: 0;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+
+  .work-head h2 em{
+    display: block;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 460;
+    color: var(--ink-dim);
+    font-size: 1.15em;
+    margin-top: 6px;
+  }
+
+  .grid{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-top: 1px solid var(--line);
+  }
+
+  .card{
+    position: relative;
+    padding: 44px 40px 44px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    transition: background 0.3s ease;
+  }
+  .card:nth-child(odd){ border-right: 1px solid var(--line); padding-left: 0; }
+  .card:nth-child(even){ padding-left: 40px; }
+
+  .card:hover{ background: rgba(244,238,226,0.02); }
+
+  .card-index{
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 15px;
+    color: var(--ink-faint);
+    transition: color 0.3s ease;
+    display: block;
+    margin-bottom: 28px;
+  }
+  .card:hover .card-index{ color: var(--accent); }
+
+  .card-title{
+    font-family: var(--serif);
+    font-weight: 460;
+    font-size: clamp(24px, 2.4vw, 30px);
+    margin: 0 0 14px;
+    color: var(--ink);
+    background-image: linear-gradient(var(--accent), var(--accent));
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    background-size: 0% 1px;
+    transition: background-size 0.4s ease;
+    display: inline;
+  }
+  .card:hover .card-title{ background-size: 100% 1px; }
+
+  .card-desc{
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink-dim);
+    max-width: 42ch;
+    margin: 0 0 30px;
+  }
+
+  .card-foot{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .status{
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 5px 10px;
+    border: 1px solid var(--line-strong);
+    color: var(--ink-dim);
+  }
+  .status[data-state="live"]{ color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .status[data-state="progress"]{ color: var(--ink); border-style: dashed; }
+  .status[data-state="locked"]{ color: var(--ink-faint); }
+
+  .card-arrow{
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--ink-faint);
+    transition: transform 0.3s ease, color 0.3s ease;
+  }
+  .card:hover .card-arrow{ transform: translate(3px,-3px); color: var(--accent); }
+
+  .card[data-status="locked"] .card-title{ color: var(--ink-dim); }
+
+  /* ============================= FOOTER ============================= */
+
+  footer{
+    background: var(--bg-2);
+    padding: 40px 7vw 56px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-faint);
+    border-top: 1px solid var(--line);
+  }
+  footer a{ color: var(--ink-dim); text-decoration: underline; text-decoration-color: var(--line-strong); }
+  footer a:hover{ color: var(--accent); }
+
+  /* ============================= MODAL ============================= */
+
+  .modal-overlay{
+    position: fixed;
+    inset: 0;
+    background: rgba(10,9,7,0.72);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .modal-overlay.is-open{ opacity: 1; pointer-events: auto; }
+
+  .modal{
+    background: var(--bg-1);
+    border: 1px solid var(--line-strong);
+    max-width: 560px;
+    width: 100%;
+    padding: 48px 44px;
+    position: relative;
+    transform: translateY(10px);
+    transition: transform 0.3s ease;
+  }
+  .modal-overlay.is-open .modal{ transform: translateY(0); }
+
+  .modal-close{
+    position: absolute;
+    top: 20px; right: 20px;
+    background: none;
+    border: none;
+    color: var(--ink-dim);
+    font-size: 20px;
+    cursor: pointer;
+    font-family: var(--serif);
+  }
+  .modal-close:hover{ color: var(--accent); }
+
+  .modal .card-index{ margin-bottom: 22px; }
+  .modal h3{
+    font-family: var(--serif);
+    font-weight: 460;
+    font-size: 32px;
+    margin: 0 0 18px;
+    color: var(--ink);
+  }
+  .modal p{
+    font-size: 15.5px;
+    line-height: 1.7;
+    color: var(--ink-dim);
+    margin: 0 0 22px;
+  }
+  .modal .status{ margin-bottom: 0; }
+
+  @media (max-width: 780px){
+    .grid{ grid-template-columns: 1fr; }
+    .card:nth-child(odd){ border-right: none; padding-left: 0; }
+    .card:nth-child(even){ padding-left: 0; }
+    .line{ grid-template-columns: 52px 1fr; }
+    .site-mark, .site-cue{ display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="grain"></div>
+<div class="cursor-dot" id="cursorDot"></div>
+
+<span class="site-mark">n. harel</span>
+<span class="site-cue">portfolio ↓</span>
+
+<!-- ================================================================
+     FLOOR 1 — "I'm worth looking into. I know aesthetics."
+================================================================= -->
+<header class="floor-hero" id="floor-1">
+  <div class="hero-inner">
+    <p class="eyebrow">Product Marketing &middot; Brand &amp; Positioning Strategy &middot; AI-Native</p>
+    <h1 class="display-name">Noa<br>Ha<em>r</em>el</h1>
+    <p class="bio">
+      <!-- TODO: replace with exact wording from Noa's CV once pasted in.
+           Placeholder below is built from context already on file. -->
+      Six years turning competitive noise into <strong>one sharp, defensible claim</strong> —
+      for B2B security and AI companies figuring out how to say what actually
+      makes them different. Most recently for Decart AI, Koi Security, and Legion
+      Security. This site is a working demonstration, not a résumé: everything
+      below is a live tool, not a screenshot of one.
+    </p>
+
+    <div class="interview">
+      <p class="interview-label">Ask about Noa</p>
+      <form id="ask-form" autocomplete="off">
+        <input id="ask-input" type="text" placeholder="What should a hiring manager know before the call?" maxlength="400">
+        <button type="submit" aria-label="Ask">&rarr;</button>
+      </form>
+      <div id="interview-thread"></div>
+    </div>
+  </div>
+
+  <p class="scroll-cue">Scroll — the work</p>
+</header>
+
+<!-- ================================================================
+     FLOOR 2 — "She thinks in systems. She gets AI in a way most
+     PMMs don't."
+================================================================= -->
+<main class="floor-work" id="floor-2">
+  <div class="work-head">
+    <p class="eyebrow">Selected Work</p>
+    <h2>She thinks in systems.<em>She gets AI in a way most PMMs don&rsquo;t.</em></h2>
+  </div>
+
+  <div class="grid" id="project-grid">
+
+    <article class="card" data-status="soon" data-modal="usp">
+      <span class="card-index">01</span>
+      <h3 class="card-title">USP Generator</h3>
+      <p class="card-desc">An AI tool that forces a product down to the one claim it can actually defend — not five it wishes were true.</p>
+      <div class="card-foot">
+        <span class="status" data-state="soon">Coming soon</span>
+        <span class="card-arrow">&#8599;</span>
+      </div>
+    </article>
+
+    <article class="card" data-status="live" data-modal="teach">
+      <span class="card-index">02</span>
+      <h3 class="card-title">Teach Me a Competitor</h3>
+      <p class="card-desc">A live-researched positioning brief tool — ask one sharp strategic question, get one sharp, opinionated answer back.</p>
+      <div class="card-foot">
+        <span class="status" data-state="live">Live</span>
+        <span class="card-arrow">&#8599;</span>
+      </div>
+    </article>
+
+    <article class="card" data-status="progress" data-modal="radar">
+      <span class="card-index">03</span>
+      <h3 class="card-title">Competitors Radar</h3>
+      <p class="card-desc">An n8n workflow that watches competitor moves on autopilot. Live demo and a full walkthrough of how it's wired.</p>
+      <div class="card-foot">
+        <span class="status" data-state="progress">In progress</span>
+        <span class="card-arrow">&#8599;</span>
+      </div>
+    </article>
+
+    <article class="card" data-status="locked" data-modal="skills" id="skills-card">
+      <span class="card-index">04</span>
+      <h3 class="card-title">Skills Library</h3>
+      <p class="card-desc">The rest of the toolkit is under lock. If you're hiring, that's a two-minute email away from open.</p>
+      <div class="card-foot">
+        <span class="status" data-state="locked">Hire to unlock</span>
+        <span class="card-arrow">&#8599;</span>
+      </div>
+    </article>
+
+  </div>
+</main>
+
+<footer>
+  <span>&copy; <span id="year"></span> Noa Harel</span>
+  <a href="mailto:noa.harel@gmail.com">noa.harel@gmail.com</a>
+</footer>
+
+<!-- ================================================================
+     MODAL (shared shell — content swapped by JS)
+================================================================= -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+    <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+    <span class="card-index" id="modalIndex"></span>
+    <h3 id="modalTitle"></h3>
+    <p id="modalBody"></p>
+    <span class="status" id="modalStatus"></span>
+  </div>
+</div>
+
+<script>
+(function(){
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  /* ---------- cursor-follow accent dot ---------- */
+  var dot = document.getElementById('cursorDot');
+  window.addEventListener('mousemove', function(e){
+    dot.style.left = e.clientX + 'px';
+    dot.style.top = e.clientY + 'px';
+  });
+  document.querySelectorAll('.card, #ask-input, #ask-form button, .modal-close, footer a').forEach(function(el){
+    el.addEventListener('mouseenter', function(){ dot.classList.add('is-active'); });
+    el.addEventListener('mouseleave', function(){ dot.classList.remove('is-active'); });
+  });
+  document.querySelectorAll('.card').forEach(function(el){
+    el.addEventListener('mouseenter', function(){ dot.classList.add('is-big'); });
+    el.addEventListener('mouseleave', function(){ dot.classList.remove('is-big'); });
+  });
+
+  /* ================================================================
+     CV-GROUNDED CHAT — "Ask about Noa"
+
+     BACKEND NOT WIRED YET.
+     This calls a same-origin placeholder, POST /api/chat, which does not
+     exist yet. That's deliberate — see the answer Noa gave when this
+     was scoped: build the frontend now, wire a real backend later, and
+     never let the real Anthropic key anywhere near this static file
+     (a key embedded in client-side JS is trivially stolen by anyone who
+     opens dev tools on a public page).
+
+     WHEN YOU BUILD THE BACKEND, /api/chat should:
+       1. Accept POST { message: string, history: {role, content}[] }
+       2. Server-side only, call https://api.anthropic.com/v1/messages
+          with your ANTHROPIC_API_KEY read from an environment variable
+          — never sent to or readable by the browser.
+       3. Use this system prompt (CV_SYSTEM_PROMPT below) plus `history`
+          plus the new `message` as the final user turn.
+       4. Model: "claude-sonnet-4-6" (confirmed).
+       5. Return JSON { reply: string } and this frontend renders it.
+     ================================================================ */
+
+  // TODO: replace with Noa's actual CV text. This is a placeholder built
+  // only from context already on hand, so the widget has *something*
+  // grounded to say before the real CV is pasted in.
+  var CV_SYSTEM_PROMPT = [
+    "You are answering questions on behalf of Noa Harel, speaking about her",
+    "in the third person, on her personal portfolio site. Ground every answer",
+    "in the facts below — do not invent employers, dates, or metrics that",
+    "aren't here. If asked something the CV doesn't cover, say so plainly",
+    "rather than guessing.",
+    "",
+    "PLACEHOLDER CV CONTEXT (replace with Noa's real CV text):",
+    "- 6 years in brand strategy, positioning research, and competitive",
+    "  analysis for B2B cybersecurity and AI companies.",
+    "- Client work includes Decart AI, Koi Security, and Legion Security.",
+    "- Builds working AI tools (not just decks) to demonstrate positioning",
+    "  and competitive-intel judgment — this site is one example.",
+    "",
+    "Answer in 2-4 sentences, in a sharp, confident, specific voice — never",
+    "generic corporate-bio language."
+  ].join("\n");
+
+  var thread = document.getElementById('interview-thread');
+  var form = document.getElementById('ask-form');
+  var input = document.getElementById('ask-input');
+  var history = [];
+
+  function addLine(who, text, cls){
+    var line = document.createElement('div');
+    line.className = 'line ' + cls;
+    var whoEl = document.createElement('span');
+    whoEl.className = 'who';
+    whoEl.textContent = who;
+    var p = document.createElement('p');
+    p.textContent = text;
+    line.appendChild(whoEl);
+    line.appendChild(p);
+    thread.appendChild(line);
+    return { line: line, p: p };
+  }
+
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var q = input.value.trim();
+    if(!q) return;
+
+    addLine('YOU', q, 'q');
+    history.push({ role: 'user', content: q });
+    input.value = '';
+    input.disabled = true;
+    form.querySelector('button').disabled = true;
+
+    var thinking = addLine('NOA', '', 'a');
+    thinking.p.innerHTML = '<span class="thinking">&middot;&middot;&middot;</span>';
+
+    fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: q, history: history })
+    })
+    .then(function(res){
+      if(!res.ok) throw new Error('not wired up');
+      return res.json();
+    })
+    .then(function(data){
+      thinking.p.textContent = data.reply;
+      history.push({ role: 'assistant', content: data.reply });
+    })
+    .catch(function(){
+      thinking.line.className = 'line note';
+      thinking.p.textContent = 'The backend for this isn’t wired up yet — Noa’s working on it. In the meantime: yes, she really did build the rest of this page herself.';
+    })
+    .finally(function(){
+      input.disabled = false;
+      form.querySelector('button').disabled = false;
+      input.focus();
+    });
+  });
+
+  /* ================================================================
+     PROJECT MODALS (placeholders — Noa builds these out per-project)
+     ================================================================ */
+
+  var MODALS = {
+    usp: {
+      index: '01',
+      title: 'USP Generator',
+      body: 'Full case study coming soon. This tool takes a product’s feature list and a competitive set, and forces out the single unique claim that’s both true and defensible — the logic is Noa’s, wired by hand.',
+      status: 'Coming soon', state: 'soon'
+    },
+    teach: {
+      index: '02',
+      title: 'Teach Me a Competitor',
+      body: 'Live tool: name a company and ask one strategic positioning question — it researches live on the web and answers that question only, in the voice of a senior PMM briefing a CEO. Link out to the live app goes here once deployed.',
+      status: 'Live', state: 'live'
+    },
+    radar: {
+      index: '03',
+      title: 'Competitors Radar',
+      body: 'An n8n automation that tracks competitor moves — site changes, releases, hiring signals — and turns them into a standing brief. Live demo and walkthrough coming as this gets finished.',
+      status: 'In progress', state: 'progress'
+    },
+    skills: {
+      index: '04',
+      title: 'Skills Library',
+      body: 'The rest of the toolkit — templates, frameworks, and the tools behind the tools — stays private. If you’re hiring and want in, email is the fastest way through the door.',
+      status: 'Hire to unlock', state: 'locked'
+    }
+  };
+
+  var overlay = document.getElementById('modalOverlay');
+  var modalIndex = document.getElementById('modalIndex');
+  var modalTitle = document.getElementById('modalTitle');
+  var modalBody = document.getElementById('modalBody');
+  var modalStatus = document.getElementById('modalStatus');
+
+  function openModal(key){
+    var m = MODALS[key];
+    if(!m) return;
+    modalIndex.textContent = m.index;
+    modalTitle.textContent = m.title;
+    modalBody.textContent = m.body;
+    modalStatus.textContent = m.status;
+    modalStatus.setAttribute('data-state', m.state);
+    overlay.classList.add('is-open');
+  }
+  function closeModal(){ overlay.classList.remove('is-open'); }
+
+  document.querySelectorAll('.card').forEach(function(card){
+    card.addEventListener('click', function(){
+      // Skills Library goes straight to email — no modal detour on the
+      // one card whose entire job is "get in touch."
+      if(card.id === 'skills-card'){
+        window.location.href = 'mailto:noa.harel@gmail.com?subject=Unlocking%20the%20Skills%20Library';
+        return;
+      }
+      openModal(card.getAttribute('data-modal'));
+    });
+  });
+
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  overlay.addEventListener('click', function(e){ if(e.target === overlay) closeModal(); });
+  window.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeModal(); });
+
+})();
+</script>
+
+</body>
+</html>
