@@ -28,5 +28,6 @@ prompt to use, is in the comment block above `CV_SYSTEM_PROMPT` in
   browser), model `claude-sonnet-4-6`
 - returns `{ reply: string }`
 
-`CV_SYSTEM_PROMPT` in `index.html` is currently a placeholder — replace it
-with the real CV text before this goes live.
+`CV_SYSTEM_PROMPT` in `index.html` is Noa's real CV plus a full voice/persona
+spec (backstory, tone rules, a banned-words list to keep answers from
+sounding AI-generated).
